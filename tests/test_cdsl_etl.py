@@ -5,8 +5,16 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
-from conftest import ATC7_NAME, COMMERCIAL_NAME, CONFIG_FP, DEATH_SUBJECT, DISCHARGE_DATE, ROOT
-from meds import CodeMetadataSchema, DatasetMetadataSchema, death_code
+from conftest import (
+    ADMISSION_DATE,
+    ATC7_NAME,
+    COMMERCIAL_NAME,
+    CONFIG_FP,
+    DEATH_SUBJECT,
+    DISCHARGE_DATE,
+    ROOT,
+)
+from meds import CodeMetadataSchema, DatasetMetadataSchema, birth_code, death_code
 from MEDS_extract.config import MessyConfig
 from sumeds.unit_siblings import link_unit_siblings
 
@@ -140,7 +148,8 @@ def test_coded_diagnoses_and_procedures_fall_at_discharge(plain_output):
     events = events.join(admission, on="subject_id").join(discharge, on="subject_id")
     assert events.height and events["time"].null_count() == 0
 
-    assert events.filter(pl.col("time") < pl.col("admission")).is_empty()
+    # MEDS_BIRTH is the one event before admission (see `test_birth_is_admission_minus_age`).
+    assert events.filter((pl.col("time") < pl.col("admission")) & (pl.col("code") != birth_code)).is_empty()
 
     coded = events.filter(
         pl.col("code").str.contains(r"^(DIAGNOSIS//ICD//10CM|PROCEDURE//ICD//10PCS|NEOPLASM//ICDO//3)//")
@@ -149,6 +158,19 @@ def test_coded_diagnoses_and_procedures_fall_at_discharge(plain_output):
     assert families == {"DIAGNOSIS//ICD//10CM", "PROCEDURE//ICD//10PCS", "NEOPLASM//ICDO//3"}
     assert (coded["time"] == coded["discharge"]).all()
     assert set(coded["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
+
+
+def test_birth_is_admission_minus_age(plain_output):
+    """CDSL has no birth date, so `MEDS_BIRTH` is placed `age` years before hospital admission: one per
+    subject.
+
+    dftly's year is 365.25 days, so the fixture's age of 1 puts it 365 days and 6 hours before admission.
+    """
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    birth = events.filter(pl.col("code") == birth_code)
+    assert birth["subject_id"].n_unique() == birth.height == events["subject_id"].n_unique()
+    assert set(birth["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {"2019-01-01 18:00:00"}
+    assert ADMISSION_DATE == "2020-01-02 00:00:00"
 
 
 def test_stay_summaries_fall_at_discharge(plain_output):
