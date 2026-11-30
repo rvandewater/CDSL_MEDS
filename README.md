@@ -109,19 +109,19 @@ cp1252.
 
 ## Events
 
-| Table                       | Event codes                                                                                                                                                       | Notes                                                                                     |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `patient_01`                | `HOSPITAL_ADMISSION`, `HOSPITAL_DISCHARGE//{destination}`, `ICU_ADMISSION`, `ICU_DISCHARGE`, `AGE_AT_ADMISSION`, `SEX//{sex}`, `INPATIENT_DIAGNOSIS//{diagnosis}` | Age is the `numeric_value`; sex at hospital admission, inpatient diagnosis at discharge.  |
-|                             | `EMERGENCY_DEPARTMENT_VISIT`, `EMERGENCY_DEPARTMENT//{department}`, `EMERGENCY_DIAGNOSIS//{diagnosis}`                                                            | Placed at the ED admission time.                                                          |
-|                             | `MEDS_DEATH`                                                                                                                                                      | At hospital discharge when the destination is `Death` (see [Data notes](#data-notes)).    |
-|                             | `MECHANICAL_VENTILATION`                                                                                                                                          | Emitted at hospital discharge when `mechvent` is `Yes`.                                   |
-|                             | `VITAL//{measurement}`                                                                                                                                            | The first and last ED vital signs, at their recorded times.                               |
-| `diagnosis_er_02`           | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`                                                                                                   | One event per populated diagnosis (12) and procedure (5) slot.                            |
-| `diagnosis_hosp_03`         | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`, `NEOPLASM//ICDO//3//{code}`                                                                      | One event per populated diagnosis (19), procedure (20) and neoplasm (6) slot.             |
-| `vital_signs_04`            | `VITAL//{measurement}`                                                                                                                                            | Blood pressure, temperature, heart rate, oxygen saturation and glucose.                   |
-| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                    | The daily average dose is the start event's `numeric_value`; the commercial name is text. |
-| `lab_06`                    | `LAB//{item}//{unit}`                                                                                                                                             | `numeric_value`, `text_value` and the reference range are kept.                           |
-| `CDSL-1.0.0-dicom-metadata` | `IMAGING//{modality}//{study description}//{body part}`                                                                                                           | Study and image IDs, view and patient position, and spatial resolution are kept.          |
+| Table                       | Event codes                                                                                                                                                                     | Notes                                                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `patient_01`                | `HOSPITAL_ADMISSION`, `HOSPITAL_DISCHARGE//{destination}`, `ICU_ADMISSION`, `ICU_DISCHARGE`, `AGE_AT_ADMISSION`, `MEDS_BIRTH`, `SEX//{sex}`, `INPATIENT_DIAGNOSIS//{diagnosis}` | Age is the `numeric_value`; `MEDS_BIRTH` is admission minus age; sex at hospital admission, inpatient diagnosis at discharge. |
+|                             | `EMERGENCY_DEPARTMENT_VISIT`, `EMERGENCY_DEPARTMENT//{department}`, `EMERGENCY_DIAGNOSIS//{diagnosis}`                                                                          | Placed at the ED admission time.                                                                                              |
+|                             | `MEDS_DEATH`                                                                                                                                                                    | At hospital discharge when the destination is `Death` (see [Data notes](#data-notes)).                                        |
+|                             | `MECHANICAL_VENTILATION`                                                                                                                                                        | Emitted at hospital discharge when `mechvent` is `Yes`.                                                                       |
+|                             | `VITAL//{measurement}`                                                                                                                                                          | The first and last ED vital signs, at their recorded times.                                                                   |
+| `diagnosis_er_02`           | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`                                                                                                                 | One event per populated diagnosis (12) and procedure (5) slot.                                                                |
+| `diagnosis_hosp_03`         | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`, `NEOPLASM//ICDO//3//{code}`                                                                                    | One event per populated diagnosis (19), procedure (20) and neoplasm (6) slot.                                                 |
+| `vital_signs_04`            | `VITAL//{measurement}`                                                                                                                                                          | Blood pressure, temperature, heart rate, oxygen saturation and glucose.                                                       |
+| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                                  | The daily average dose is the start event's `numeric_value`; the commercial name is text.                                     |
+| `lab_06`                    | `LAB//{item}//{unit}`                                                                                                                                                           | `numeric_value`, `text_value` and the reference range are kept.                                                               |
+| `CDSL-1.0.0-dicom-metadata` | `IMAGING//{modality}//{study description}//{body part}`                                                                                                                         | Study and image IDs, view and patient position, and spatial resolution are kept.                                              |
 
 `{measurement}` is one of `SYSTOLIC_BLOOD_PRESSURE`, `DIASTOLIC_BLOOD_PRESSURE`, `TEMPERATURE`,
 `HEART_RATE`, `OXYGEN_SATURATION`, `BLOOD_GLUCOSE` and, for the ED only, `URINE_OUTPUT`. The measured
@@ -331,6 +331,12 @@ none of these parents or the ICD-10-PCS descriptions.
     per `patient_id` (4,479 rows and ids in CDSL 1.0.0), so a subject has at most one `MEDS_DEATH`; should a later
     release repeat an id with death discharges at different times, each would give one. A death discharge without a
     `discharge_date` gives neither event (none in CDSL 1.0.0).
+- **Pseudo date of birth.** The release has no birth date, only `patient_01.age` in whole years at
+    admission. `MEDS_BIRTH` ([`meds.birth_code`](https://github.com/Medical-Event-Data-Standard/meds)) is
+    placed `age` years of 365.25 days before hospital admission, as the HiRID ETL does, so the age at any
+    event can be computed from it, as for datasets that record a birth date. Because `age` is whole years,
+    the true birth can be up to a year later. There is one `MEDS_BIRTH` per subject, decades before every
+    other event: a task that took a subject's first event as the admission should use `HOSPITAL_ADMISSION`.
 - **No units for vitals.** The release does not document units for the vital signs, so none are added
     to the codes. Zero values are kept because the release defines no missing-value sentinel.
 - **Unmapped columns.** The present-on-admission flags in `diagnosis_hosp_03` have no MEDS mapping and
@@ -401,6 +407,14 @@ baseline. A MEDS-Extract, suMEDS or polars upgrade can also move the output, so 
 
 Changes that alter codes, columns or metadata that cohorts, predicates or downstream mappings may depend on,
 newest release first.
+
+### Unreleased
+
+- **New `MEDS_BIRTH` event per subject, at hospital admission minus `age`** (see
+    [Data notes](#data-notes)). No existing code, value or time changes. Each subject now has an event decades
+    before the admission, so anything that read a subject's first event, or the span from their first to their
+    last, as the stay must use `HOSPITAL_ADMISSION` instead. It lets age-based statistics and tasks, such as
+    `meds_summary_stats`'s `per_subject.age_years`, work on CDSL.
 
 ### 0.3.0 (2026-11-27)
 

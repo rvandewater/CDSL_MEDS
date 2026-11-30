@@ -49,6 +49,9 @@ def test_same_codes_descriptions_and_event_counts(plain_output: Path, golden: di
         "events": 1,
     }
     expected["MEDS_DEATH"] = {"description": codes_by_name["MEDS_DEATH"], "events": 1}
+    # MEDS_BIRTH, at admission minus age, is new since the runner: one per subject.
+    n_subjects = events["subject_id"].n_unique()
+    expected["MEDS_BIRTH"] = {"description": codes_by_name["MEDS_BIRTH"], "events": n_subjects}
     # The two stay-level summaries moved from admission to discharge (#28), and their descriptions say so.
     expected["MECHANICAL_VENTILATION"]["description"] = (
         "Mechanical ventilation during the hospital stay (CDSL patient_01.mechvent is Yes); placed at "
@@ -62,7 +65,7 @@ def test_same_codes_descriptions_and_event_counts(plain_output: Path, golden: di
     # the runner predates): each is another code without its unit component.
     stems = set(codes["code"]) - set(counts)
     assert all(any(c.startswith(f"{stem}//") for c in counts) for stem in stems), stems
-    assert events.height == golden["events"] + 1  # MEDS_DEATH
+    assert events.height == golden["events"] + 1 + n_subjects  # MEDS_DEATH and MEDS_BIRTH
     assert built == expected
 
 

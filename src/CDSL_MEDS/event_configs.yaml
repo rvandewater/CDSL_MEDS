@@ -123,6 +123,17 @@ patient_01:
         description: >-
           "Patient age, placed at hospital admission; numeric_value is the age (CDSL patient_01.age)"
 
+  birth:
+    # CDSL has no birth date. MEDS_BIRTH is placed `age` years before hospital admission, as
+    # HIRID_MEDS does, so the age at any event can be read off it. `age` is in whole years, so the
+    # birth can be up to a year early. `patient_01` has one row per patient, so one birth each.
+    code: MEDS_BIRTH
+    time: ($admission_d_inpat::?"%Y-%m-%d %H:%M:%S") - $age::?float64::years
+    _metadata:
+      _self:
+        description: >-
+          "Birth (MEDS standard code; pseudo date: hospital admission minus patient_01.age years)"
+
   sex:
     code: f"SEX//{$sex}"
     time: $admission_d_inpat::?"%Y-%m-%d %H:%M:%S"
