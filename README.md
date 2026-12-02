@@ -408,7 +408,7 @@ baseline. A MEDS-Extract, suMEDS or polars upgrade can also move the output, so 
 Changes that alter codes, columns or metadata that cohorts, predicates or downstream mappings may depend on,
 newest release first.
 
-### Unreleased
+### 0.4.0 (2026-12-02)
 
 - **New `MEDS_BIRTH` event per subject, at hospital admission minus `age`** (see
     [Data notes](#data-notes)). No existing code, value or time changes. Each subject now has an event decades
