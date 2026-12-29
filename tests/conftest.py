@@ -28,16 +28,24 @@ COMMERCIAL_NAME = "EUTIRÓX 100 µg"
 # Every other date is the admission day; discharge is a week later, so an event placed at discharge
 # is told apart from one placed at admission.
 ADMISSION_DATE = "2020-01-02 00:00:00"
+# The release gives only the date (time 00:00:00); the ETL places the discharge at the end of that day.
 DISCHARGE_DATE = "2020-01-09 00:00:00"
+DISCHARGE_TIME = "2020-01-09 23:59:59"
+# A medication course ends two days after it started, on the admission day.
+DRUG_END_DATE = "2020-01-04 00:00:00"
 # Values that differ from `value_for` for one subject: a lab unit padded with whitespace (its code is
 # still `LAB//X//X`) and, for another item, a blank one (`LAB//Y//UNK`; a separate item, so that no
 # unit siblings arise), and one stay that ends in death (discharge destination `Death`, so
-# `HOSPITAL_DISCHARGE//Death` and `MEDS_DEATH`).
+# `HOSPITAL_DISCHARGE//Death` and `MEDS_DEATH`). One lab result has no time (`time_lab` 00:00:00).
+# The stay that ends in death leaves the ICU on the afternoon of its last day.
 DEATH_SUBJECT = 1
+ICU_DISCHARGE_TIME = "2020-01-09 15:30:00"
+UNTIMED_LAB_SUBJECT = 4
 ROW_OVERRIDES = {
-    ("patient_01", DEATH_SUBJECT): {"destin_discharge": "Death"},
+    ("patient_01", DEATH_SUBJECT): {"destin_discharge": "Death", "icu_date_out": ICU_DISCHARGE_TIME},
     ("lab_06", 2): {"ud_result": " X "},
     ("lab_06", 3): {"item_lab": "Y", "ud_result": "  "},
+    ("lab_06", UNTIMED_LAB_SUBJECT): {"time_lab": "00:00:00"},
 }
 
 
@@ -54,6 +62,8 @@ def value_for(column):
         return "12:00:00"
     if column == "discharge_date":
         return DISCHARGE_DATE
+    if column == "drug_end_date":
+        return DRUG_END_DATE
     if column == "admission_d_inpat" or "date" in column.lower():
         return ADMISSION_DATE
     if column in {"age", "daily_avrg_dose"} or column.endswith(("_ing", "_emerg")):

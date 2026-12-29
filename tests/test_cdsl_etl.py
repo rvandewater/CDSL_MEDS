@@ -11,8 +11,10 @@ from conftest import (
     COMMERCIAL_NAME,
     CONFIG_FP,
     DEATH_SUBJECT,
-    DISCHARGE_DATE,
+    DISCHARGE_TIME,
+    ICU_DISCHARGE_TIME,
     ROOT,
+    UNTIMED_LAB_SUBJECT,
 )
 from meds import CodeMetadataSchema, DatasetMetadataSchema, birth_code, death_code
 from MEDS_extract.config import MessyConfig
@@ -157,7 +159,7 @@ def test_coded_diagnoses_and_procedures_fall_at_discharge(plain_output):
     families = set(coded["code"].str.split("//").list.head(3).list.join("//"))
     assert families == {"DIAGNOSIS//ICD//10CM", "PROCEDURE//ICD//10PCS", "NEOPLASM//ICDO//3"}
     assert (coded["time"] == coded["discharge"]).all()
-    assert set(coded["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
+    assert set(coded["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_TIME}
 
 
 def test_birth_is_admission_minus_age(plain_output):
@@ -184,7 +186,55 @@ def test_stay_summaries_fall_at_discharge(plain_output):
         "MECHANICAL_VENTILATION",
         "INPATIENT_DIAGNOSIS",
     }
-    assert set(summaries["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
+    assert set(summaries["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_TIME}
+
+
+def test_discharge_and_death_do_not_precede_the_icu_discharge(plain_output):
+    """`discharge_date` has no time, so the discharge and the death stand at the end of their day.
+
+    At 00:00 the patient was dead before leaving the ICU that afternoon (#32).
+    """
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    stay = events.filter(pl.col("subject_id") == DEATH_SUBJECT)
+    times = dict(stay.select("code", pl.col("time").dt.strftime("%Y-%m-%d %H:%M:%S")).iter_rows())
+    assert times["HOSPITAL_ADMISSION"] == ADMISSION_DATE
+    assert times["ICU_DISCHARGE"] == ICU_DISCHARGE_TIME
+    assert times["HOSPITAL_DISCHARGE//Death"] == times[death_code] == DISCHARGE_TIME
+    assert stay["time"].dt.strftime("%Y-%m-%d %H:%M:%S").max() == DISCHARGE_TIME
+
+
+def test_medication_dates_fall_at_the_end_of_their_day(plain_output):
+    """`medication_05` has only dates, so a course starts and ends at 23:59:59 of its days.
+
+    At 00:00 a prediction made earlier in the day would see it (#32).
+    """
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    for end, time in (("START", "2020-01-02 23:59:59"), ("END", "2020-01-04 23:59:59")):
+        course = events.filter(pl.col("code").str.starts_with(f"MEDICATION//{end}//"))
+        assert course.height == 10
+        assert set(course["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {time}
+
+
+def test_lab_without_a_time_falls_at_the_end_of_its_day(plain_output):
+    """`time_lab` is given only for emergency tests and is 00:00:00 otherwise: such a result is placed at
+    23:59:59 of its day, and a result with a time keeps it."""
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    labs = events.filter(pl.col("code").str.starts_with("LAB//"))
+    times = dict(labs.select("subject_id", pl.col("time").dt.strftime("%Y-%m-%d %H:%M:%S")).iter_rows())
+    assert times.pop(UNTIMED_LAB_SUBJECT) == "2020-01-02 23:59:59"
+    assert len(times) == 9 and set(times.values()) == {"2020-01-02 12:00:00"}
+
+
+def test_daily_average_dose_is_on_the_end(plain_output):
+    """`daily_avrg_dose` averages a whole course, so it is the END's value and the START has none."""
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    start = events.filter(pl.col("code").str.starts_with("MEDICATION//START//"))
+    end = events.filter(pl.col("code").str.starts_with("MEDICATION//END//"))
+    assert start.height == end.height == 10
+    assert start["numeric_value"].null_count() == start.height
+    assert end["numeric_value"].to_list() == [1.0] * end.height
+    # `medication_id` pairs each START with the END that has its dose.
+    assert start.join(end, on=["subject_id", "medication_id"]).height == start.height
 
 
 def test_latin1_sources_are_decoded(plain_output, raw_dir):
@@ -225,7 +275,7 @@ def test_death_discharge_is_meds_death(plain_output):
     assert death.height == 1 and discharge.height == 1
     assert death["subject_id"].to_list() == discharge["subject_id"].to_list() == [DEATH_SUBJECT]
     assert death["time"].to_list() == discharge["time"].to_list()
-    assert death["time"].dt.strftime("%Y-%m-%d %H:%M:%S").to_list() == [DISCHARGE_DATE]
+    assert death["time"].dt.strftime("%Y-%m-%d %H:%M:%S").to_list() == [DISCHARGE_TIME]
     assert death.select(pl.col("numeric_value", "text_value").is_null().all()).row(0) == (True, True)
     # Every other subject is discharged elsewhere and has no death.
     others = events.filter(pl.col("subject_id") != DEATH_SUBJECT)

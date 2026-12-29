@@ -119,8 +119,8 @@ cp1252.
 | `diagnosis_er_02`           | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`                                                                                                                 | One event per populated diagnosis (12) and procedure (5) slot.                                                                |
 | `diagnosis_hosp_03`         | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`, `NEOPLASM//ICDO//3//{code}`                                                                                    | One event per populated diagnosis (19), procedure (20) and neoplasm (6) slot.                                                 |
 | `vital_signs_04`            | `VITAL//{measurement}`                                                                                                                                                          | Blood pressure, temperature, heart rate, oxygen saturation and glucose.                                                       |
-| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                                  | The daily average dose is the start event's `numeric_value`; the commercial name is text.                                     |
-| `lab_06`                    | `LAB//{item}//{unit}`                                                                                                                                                           | `numeric_value`, `text_value` and the reference range are kept.                                                               |
+| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                                  | The daily average dose is the end event's `numeric_value`; the commercial name is text.                                       |
+| `lab_06`                    | `LAB//{item}//{unit}`                                                                                                                                                           | `numeric_value`, `text_value` and the reference range are kept. Placed at the request time (see [Data notes](#data-notes)).   |
 | `CDSL-1.0.0-dicom-metadata` | `IMAGING//{modality}//{study description}//{body part}`                                                                                                                         | Study and image IDs, view and patient position, and spatial resolution are kept.                                              |
 
 `{measurement}` is one of `SYSTOLIC_BLOOD_PRESSURE`, `DIASTOLIC_BLOOD_PRESSURE`, `TEMPERATURE`,
@@ -302,8 +302,17 @@ none of these parents or the ICD-10-PCS descriptions.
 
 ### Data notes
 
-- **Deidentified dates.** Dates are shifted but preserve chronology within a patient, and are emitted as
-    supplied.
+- **Deidentified dates.** Dates are shifted but preserve chronology within a patient. A source time of day
+    is emitted as supplied.
+- **Dates without a time.** An event for which the release gives only a date is placed at 23:59:59 of that day,
+    the first moment at which it is surely known, so that a prediction made earlier in the day does not see it
+    ([#32](https://github.com/rvandewater/CDSL_MEDS/issues/32)). This holds for the medication starts and ends
+    (`drug_start_date`, `drug_end_date`), for laboratory results with `time_lab` 00:00:00 (the release gives the
+    time of a request "only for emergency", and 00:00:00 means that none was recorded), and for the hospital
+    discharge (`discharge_date`) with every event placed at it: `MEDS_DEATH`, the coded diagnoses, procedures and
+    neoplasms, `MECHANICAL_VENTILATION` and `INPATIENT_DIAGNOSIS//…`. Within that day, the order of these events is
+    unknown. The hospital admission, also a date only, stays at 00:00, the earliest moment it can have happened, so
+    nothing recorded on the first day falls before it.
 - **Coded diagnoses at discharge.** `diagnosis_er_02` and `diagnosis_hosp_03` have no timestamps.
     Their diagnosis, procedure and neoplasm codes are the stay's coded diagnoses, which are final when
     the stay ends, so their events are placed at the stay's hospital discharge
@@ -325,7 +334,9 @@ none of these parents or the ICD-10-PCS descriptions.
     (`patient_01.destin_discharge`; [release page](https://physionet.org/content/covid-data-shared-learning/1.0.0/)).
     Such a discharge keeps its `HOSPITAL_DISCHARGE//Death` event and also gets the MEDS standard death code
     `MEDS_DEATH` ([`meds.death_code`](https://github.com/Medical-Event-Data-Standard/meds)) at the same time
-    (`patient_01.discharge_date`), as the MIMIC-IV ETL writes `MEDS_DEATH` next to its discharge event. The release
+    (23:59:59 of `patient_01.discharge_date`; the release has no time of death), as the MIMIC-IV ETL writes
+    `MEDS_DEATH` next to its discharge event. Some ICU stays that end in death have an `icu_date_out` on a later day
+    than `discharge_date`; both are kept as recorded, so there `ICU_DISCHARGE` follows the death. The release
     follows no patient after discharge, so `MEDS_DEATH` is in-hospital death only, and a subject without it has no
     recorded in-hospital death rather than known survival. A subject is one admission and `patient_01` has one row
     per `patient_id` (4,479 rows and ids in CDSL 1.0.0), so a subject has at most one `MEDS_DEATH`; should a later
@@ -407,6 +418,37 @@ baseline. A MEDS-Extract, suMEDS or polars upgrade can also move the output, so 
 
 Changes that alter codes, columns or metadata that cohorts, predicates or downstream mappings may depend on,
 newest release first.
+
+### Unreleased (after 0.4.0)
+
+- **`MEDICATION//START//…` and `MEDICATION//END//…` are placed at 23:59:59 of their day, not at 00:00**
+    ([#32](https://github.com/rvandewater/CDSL_MEDS/issues/32)). `medication_05` gives only dates, so at 00:00 a
+    prediction made during a day saw every course started or stopped later that day. Codes, values and rows are
+    unchanged; only the time moves. To migrate, rebuild; a window that ends within a day no longer includes that
+    day's medication starts and ends.
+
+- **The daily average dose is the value of `MEDICATION//END//…`, not of `MEDICATION//START//…`.**
+    `medication_05.daily_avrg_dose` is one average per course, so it is known only when the course ends. On the
+    start it told a prediction made during the course about the days still to come. The START keeps its time,
+    commercial name and `medication_id`, and has no value; join a START to its END by `medication_id` to get the
+    dose of a course. Codes, times and rows are unchanged. To migrate, rebuild; a model that read the START value
+    was reading the future of the course.
+
+- **A `LAB//…` result without a time is placed at 23:59:59 of its day, not at 00:00.** `lab_06.time_lab` is
+    given "only for emergency" and is 00:00:00 for the other results, so a prediction made during a day saw all of
+    that day's results. Results with a time of day keep it. A result requested at exactly midnight cannot be told
+    apart from one without a time and moves too. Codes, values and rows are unchanged. To migrate, rebuild; a
+    window that ends within a day no longer includes that day's results without a time.
+
+- **The hospital discharge, `MEDS_DEATH` and every event placed at the discharge stand at 23:59:59 of the
+    discharge day, not at 00:00** ([#32](https://github.com/rvandewater/CDSL_MEDS/issues/32)).
+    `patient_01.discharge_date` is a date without a time, so at 00:00 the discharge fell before the events of its own
+    day: a patient who died in the ICU was dead hours before leaving it, and the stay's coded diagnoses were visible
+    to predictions made on the last day. Moved are `HOSPITAL_DISCHARGE//…`, `MEDS_DEATH`, `INPATIENT_DIAGNOSIS//…`,
+    `MECHANICAL_VENTILATION`, `DIAGNOSIS//ICD//10CM//…`, `PROCEDURE//ICD//10PCS//…` and `NEOPLASM//ICDO//3//…`; the
+    hospital admission stays at 00:00 of its day. Codes, values and rows are unchanged, and the `MEDS_DEATH`
+    description now names the end of the day. To migrate, rebuild, and extract cohorts and labels again: a task that
+    ends at the discharge or the death now includes the last day, and a stay is up to a day longer.
 
 ### 0.4.0 (2026-12-02)
 
