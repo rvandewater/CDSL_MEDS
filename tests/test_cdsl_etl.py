@@ -199,6 +199,18 @@ def test_medication_dates_fall_at_the_end_of_their_day(plain_output):
         assert set(course["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {time}
 
 
+def test_daily_average_dose_is_on_the_end(plain_output):
+    """`daily_avrg_dose` averages a whole course, so it is the END's value and the START has none."""
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    start = events.filter(pl.col("code").str.starts_with("MEDICATION//START//"))
+    end = events.filter(pl.col("code").str.starts_with("MEDICATION//END//"))
+    assert start.height == end.height == 10
+    assert start["numeric_value"].null_count() == start.height
+    assert end["numeric_value"].to_list() == [1.0] * end.height
+    # `medication_id` pairs each START with the END that has its dose.
+    assert start.join(end, on=["subject_id", "medication_id"]).height == start.height
+
+
 def test_latin1_sources_are_decoded(plain_output, raw_dir):
     """The fixture's Latin-1 tables are not UTF-8, yet their text arrives intact (`etl.encoding`)."""
     events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])

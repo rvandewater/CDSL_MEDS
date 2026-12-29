@@ -119,7 +119,7 @@ cp1252.
 | `diagnosis_er_02`           | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`                                                                                                                 | One event per populated diagnosis (12) and procedure (5) slot.                                                                |
 | `diagnosis_hosp_03`         | `DIAGNOSIS//ICD//10CM//{code}`, `PROCEDURE//ICD//10PCS//{code}`, `NEOPLASM//ICDO//3//{code}`                                                                                    | One event per populated diagnosis (19), procedure (20) and neoplasm (6) slot.                                                 |
 | `vital_signs_04`            | `VITAL//{measurement}`                                                                                                                                                          | Blood pressure, temperature, heart rate, oxygen saturation and glucose.                                                       |
-| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                                  | The daily average dose is the start event's `numeric_value`; the commercial name is text.                                     |
+| `medication_05`             | `MEDICATION//START//ATC5//{atc5}//ATC7//{atc7}`, `MEDICATION//END//ATC5//{atc5}//ATC7//{atc7}`                                                                                  | The daily average dose is the end event's `numeric_value`; the commercial name is text.                                       |
 | `lab_06`                    | `LAB//{item}//{unit}`                                                                                                                                                           | `numeric_value`, `text_value` and the reference range are kept.                                                               |
 | `CDSL-1.0.0-dicom-metadata` | `IMAGING//{modality}//{study description}//{body part}`                                                                                                                         | Study and image IDs, view and patient position, and spatial resolution are kept.                                              |
 
@@ -421,6 +421,13 @@ newest release first.
     prediction made during a day saw every course started or stopped later that day. Codes, values and rows are
     unchanged; only the time moves. To migrate, rebuild; a window that ends within a day no longer includes that
     day's medication starts and ends.
+
+- **The daily average dose is the value of `MEDICATION//END//…`, not of `MEDICATION//START//…`.**
+    `medication_05.daily_avrg_dose` is one average per course, so it is known only when the course ends. On the
+    start it told a prediction made during the course about the days still to come. The START keeps its time,
+    commercial name and `medication_id`, and has no value; join a START to its END by `medication_id` to get the
+    dose of a course. Codes, times and rows are unchanged. To migrate, rebuild; a model that read the START value
+    was reading the future of the course.
 
 ### 0.4.0 (2026-12-02)
 
