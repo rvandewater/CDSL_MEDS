@@ -187,6 +187,18 @@ def test_stay_summaries_fall_at_discharge(plain_output):
     assert set(summaries["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
 
 
+def test_medication_dates_fall_at_the_end_of_their_day(plain_output):
+    """`medication_05` has only dates, so a course starts and ends at 23:59:59 of its days.
+
+    At 00:00 a prediction made earlier in the day would see it (#32).
+    """
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    for end, time in (("START", "2020-01-02 23:59:59"), ("END", "2020-01-04 23:59:59")):
+        course = events.filter(pl.col("code").str.starts_with(f"MEDICATION//{end}//"))
+        assert course.height == 10
+        assert set(course["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {time}
+
+
 def test_latin1_sources_are_decoded(plain_output, raw_dir):
     """The fixture's Latin-1 tables are not UTF-8, yet their text arrives intact (`etl.encoding`)."""
     events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])

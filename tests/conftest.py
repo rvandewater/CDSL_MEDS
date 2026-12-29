@@ -29,6 +29,8 @@ COMMERCIAL_NAME = "EUTIRÓX 100 µg"
 # is told apart from one placed at admission.
 ADMISSION_DATE = "2020-01-02 00:00:00"
 DISCHARGE_DATE = "2020-01-09 00:00:00"
+# A medication course ends two days after it started, on the admission day.
+DRUG_END_DATE = "2020-01-04 00:00:00"
 # Values that differ from `value_for` for one subject: a lab unit padded with whitespace (its code is
 # still `LAB//X//X`) and, for another item, a blank one (`LAB//Y//UNK`; a separate item, so that no
 # unit siblings arise), and one stay that ends in death (discharge destination `Death`, so
@@ -54,6 +56,8 @@ def value_for(column):
         return "12:00:00"
     if column == "discharge_date":
         return DISCHARGE_DATE
+    if column == "drug_end_date":
+        return DRUG_END_DATE
     if column == "admission_d_inpat" or "date" in column.lower():
         return ADMISSION_DATE
     if column in {"age", "daily_avrg_dose"} or column.endswith(("_ing", "_emerg")):

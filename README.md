@@ -302,8 +302,14 @@ none of these parents or the ICD-10-PCS descriptions.
 
 ### Data notes
 
-- **Deidentified dates.** Dates are shifted but preserve chronology within a patient, and are emitted as
-    supplied.
+- **Deidentified dates.** Dates are shifted but preserve chronology within a patient. A source time of day
+    is emitted as supplied.
+- **Dates without a time.** An event for which the release gives only a date is placed at 23:59:59 of that day,
+    the first moment at which it is surely known, so that a prediction made earlier in the day does not see it
+    ([#32](https://github.com/rvandewater/CDSL_MEDS/issues/32)). This holds for the medication starts and ends
+    (`drug_start_date`, `drug_end_date`). Within that day, the order of these events is unknown. The hospital
+    admission, also a date only, stays at 00:00, the earliest moment it can have happened, so nothing recorded on
+    the first day falls before it.
 - **Coded diagnoses at discharge.** `diagnosis_er_02` and `diagnosis_hosp_03` have no timestamps.
     Their diagnosis, procedure and neoplasm codes are the stay's coded diagnoses, which are final when
     the stay ends, so their events are placed at the stay's hospital discharge
@@ -407,6 +413,14 @@ baseline. A MEDS-Extract, suMEDS or polars upgrade can also move the output, so 
 
 Changes that alter codes, columns or metadata that cohorts, predicates or downstream mappings may depend on,
 newest release first.
+
+### Unreleased (after 0.4.0)
+
+- **`MEDICATION//START//…` and `MEDICATION//END//…` are placed at 23:59:59 of their day, not at 00:00**
+    ([#32](https://github.com/rvandewater/CDSL_MEDS/issues/32)). `medication_05` gives only dates, so at 00:00 a
+    prediction made during a day saw every course started or stopped later that day. Codes, values and rows are
+    unchanged; only the time moves. To migrate, rebuild; a window that ends within a day no longer includes that
+    day's medication starts and ends.
 
 ### 0.4.0 (2026-12-02)
 

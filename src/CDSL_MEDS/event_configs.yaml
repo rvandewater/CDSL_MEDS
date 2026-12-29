@@ -583,9 +583,14 @@ medication_05:
   # A course is two codes, `MEDICATION//START//ATC5//...` and `MEDICATION//END//ATC5//...`, the
   # spelling the MEDS ETLs move to for the two ends of an interval (alignEHR#53). Both carry the same
   # ATC codes, so swapping START for END pairs them.
+  #
+  # The release gives only the dates of a course (cdsl-docs: "the date when the administration of the
+  # drug started" / "ended"), so both ends are placed at 23:59:59 of their day, the first moment at
+  # which they are surely known, as OMOP_MEDS places date-only events. At 00:00 they told a prediction
+  # made during that day what was started or stopped later in it (#32).
   medication_start:
     code: f"MEDICATION//START//ATC5//{$id_atc5}//ATC7//{$id_atc7 ?? 'UNKNOWN'}"
-    time: $drug_start_date::?"%Y-%m-%d %H:%M:%S"
+    time: ($drug_start_date::?"%Y-%m-%d %H:%M:%S") @ 11:59:59 p.m.
     numeric_value: $daily_avrg_dose::?float64
     text_value: $drug_comercial_name
     medication_id: $medication_id
@@ -601,7 +606,7 @@ medication_05:
           medication_05.id_atc5)" if (($id_atc7 ?? "") == "")
   medication_end:
     code: f"MEDICATION//END//ATC5//{$id_atc5}//ATC7//{$id_atc7 ?? 'UNKNOWN'}"
-    time: $drug_end_date::?"%Y-%m-%d %H:%M:%S"
+    time: ($drug_end_date::?"%Y-%m-%d %H:%M:%S") @ 11:59:59 p.m.
     text_value: $drug_comercial_name
     medication_id: $medication_id
     _metadata:
