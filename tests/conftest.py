@@ -34,12 +34,14 @@ DRUG_END_DATE = "2020-01-04 00:00:00"
 # Values that differ from `value_for` for one subject: a lab unit padded with whitespace (its code is
 # still `LAB//X//X`) and, for another item, a blank one (`LAB//Y//UNK`; a separate item, so that no
 # unit siblings arise), and one stay that ends in death (discharge destination `Death`, so
-# `HOSPITAL_DISCHARGE//Death` and `MEDS_DEATH`).
+# `HOSPITAL_DISCHARGE//Death` and `MEDS_DEATH`). One lab result has no time (`time_lab` 00:00:00).
 DEATH_SUBJECT = 1
+UNTIMED_LAB_SUBJECT = 4
 ROW_OVERRIDES = {
     ("patient_01", DEATH_SUBJECT): {"destin_discharge": "Death"},
     ("lab_06", 2): {"ud_result": " X "},
     ("lab_06", 3): {"item_lab": "Y", "ud_result": "  "},
+    ("lab_06", UNTIMED_LAB_SUBJECT): {"time_lab": "00:00:00"},
 }
 
 

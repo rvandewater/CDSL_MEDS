@@ -13,6 +13,7 @@ from conftest import (
     DEATH_SUBJECT,
     DISCHARGE_DATE,
     ROOT,
+    UNTIMED_LAB_SUBJECT,
 )
 from meds import CodeMetadataSchema, DatasetMetadataSchema, birth_code, death_code
 from MEDS_extract.config import MessyConfig
@@ -197,6 +198,16 @@ def test_medication_dates_fall_at_the_end_of_their_day(plain_output):
         course = events.filter(pl.col("code").str.starts_with(f"MEDICATION//{end}//"))
         assert course.height == 10
         assert set(course["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {time}
+
+
+def test_lab_without_a_time_falls_at_the_end_of_its_day(plain_output):
+    """`time_lab` is given only for emergency tests and is 00:00:00 otherwise: such a result is placed at
+    23:59:59 of its day, and a result with a time keeps it."""
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    labs = events.filter(pl.col("code").str.starts_with("LAB//"))
+    times = dict(labs.select("subject_id", pl.col("time").dt.strftime("%Y-%m-%d %H:%M:%S")).iter_rows())
+    assert times.pop(UNTIMED_LAB_SUBJECT) == "2020-01-02 23:59:59"
+    assert len(times) == 9 and set(times.values()) == {"2020-01-02 12:00:00"}
 
 
 def test_daily_average_dose_is_on_the_end(plain_output):

@@ -633,9 +633,16 @@ lab_06:
       # strip function, so the extract takes the text from the first to the last non-whitespace
       # character (`(?s)` lets it span line breaks), which is null when there is none.
       _value_unit: '(extract /(?s)\S(?:.*\S)?/ from $ud_result) ?? "UNK"'
+      # `lab_date` and `time_lab` are when the test was requested, and the time is given "only for
+      # emergency" (cdsl-docs: lab_06). Every other request has time_lab 00:00:00, which means "no time",
+      # not midnight. Such a result is placed at 23:59:59 of its day, as other events with a date
+      # only: at 00:00 a prediction made during the day saw all of the day's results (#32). A request
+      # at exactly midnight cannot be told apart and moves with them.
+      _requested: f"{$lab_date[0:10]} {$time_lab}"::?"%Y-%m-%d %H:%M:%S"
+      _lab_time: ($_requested @ 11:59:59 p.m.) if $_requested == ($_requested @ 12:00:00 a.m.) else $_requested
   laboratory_result:
     code: f"LAB//{$item_lab}//{$_value_unit}"
-    time: f"{$lab_date[0:10]} {$time_lab}"::?"%Y-%m-%d %H:%M:%S"
+    time: $_lab_time
     numeric_value: $val_result::?float64
     text_value: $result_text ?? $val_result
     reference_range: $ref_values

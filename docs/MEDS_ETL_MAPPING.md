@@ -10,7 +10,8 @@ one admission per identifier, so it is also retained as `inpatient_stay_id` wher
 source has an admission-level event. Dates are deidentified but preserve within-patient
 chronology; direct source datetimes are emitted as supplied. An event for which the source gives
 only a date is placed at 23:59:59 of that day, when it is surely known: the medication starts and
-ends. The hospital admission, also a date only, stays at 00:00 of its day.
+ends, and laboratory results with `time_lab` 00:00:00 (the release gives the time "only for
+emergency"). The hospital admission, also a date only, stays at 00:00 of its day.
 
 The diagnosis, procedure, and neoplasm tables provide no event timestamp. Their codes are
 the stay's coded diagnoses, final when the stay ends, so their events are placed at the
@@ -32,7 +33,7 @@ versions used the fixed time `1970-01-01 00:00:00`.
 | `medication_05.csv`             | Medication start and end                                                                                                                                            | `drug_start_date`, `drug_end_date`, at 23:59:59 of the day    | `medication_id` preserves source-row identity. Code preserves ATC5 and ATC7 identifiers; commercial name is text. `daily_avrg_dose` is the end's value, without an invented unit.                         |
 | `atc7.csv`                      | Medication code metadata                                                                                                                                            | N/A                                                           | Supplies the ATC7 description of `MEDICATION` and `MEDICATION_END` codes.                                                                                                                                 |
 | `icd10_codes_dict.txt`          | Diagnosis code metadata                                                                                                                                             | N/A                                                           | ICD-10-CM long titles for `DIAGNOSIS//ICD//10CM` codes, read after the pipeline (see the README's Code metadata section).                                                                                 |
-| `lab_06.csv`                    | Laboratory results                                                                                                                                                  | `lab_date` + `time_lab`                                       | `lab_id` prevents de-duplication of otherwise equal results. Code includes source item and unit (or `UNK`); numeric and textual results plus reference range are retained.                                |
+| `lab_06.csv`                    | Laboratory results                                                                                                                                                  | `lab_date` + `time_lab`; 23:59:59 if that is 00:00:00         | `lab_id` prevents de-duplication of otherwise equal results. Code includes source item and unit (or `UNK`); numeric and textual results plus reference range are retained.                                |
 | `CDSL-1.0.0-dicom-metadata.csv` | Imaging metadata events                                                                                                                                             | `StudyDate` + `StudyTime`                                     | Preserves study/image identifiers and supplied modality metadata; it does not require image files.                                                                                                        |
 
 ## Input preparation and validation
