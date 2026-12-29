@@ -11,7 +11,8 @@ from conftest import (
     COMMERCIAL_NAME,
     CONFIG_FP,
     DEATH_SUBJECT,
-    DISCHARGE_DATE,
+    DISCHARGE_TIME,
+    ICU_DISCHARGE_TIME,
     ROOT,
     UNTIMED_LAB_SUBJECT,
 )
@@ -158,7 +159,7 @@ def test_coded_diagnoses_and_procedures_fall_at_discharge(plain_output):
     families = set(coded["code"].str.split("//").list.head(3).list.join("//"))
     assert families == {"DIAGNOSIS//ICD//10CM", "PROCEDURE//ICD//10PCS", "NEOPLASM//ICDO//3"}
     assert (coded["time"] == coded["discharge"]).all()
-    assert set(coded["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
+    assert set(coded["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_TIME}
 
 
 def test_birth_is_admission_minus_age(plain_output):
@@ -185,7 +186,21 @@ def test_stay_summaries_fall_at_discharge(plain_output):
         "MECHANICAL_VENTILATION",
         "INPATIENT_DIAGNOSIS",
     }
-    assert set(summaries["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_DATE}
+    assert set(summaries["time"].dt.strftime("%Y-%m-%d %H:%M:%S")) == {DISCHARGE_TIME}
+
+
+def test_discharge_and_death_do_not_precede_the_icu_discharge(plain_output):
+    """`discharge_date` has no time, so the discharge and the death stand at the end of their day.
+
+    At 00:00 the patient was dead before leaving the ICU that afternoon (#32).
+    """
+    events = pl.concat([pl.read_parquet(fp) for fp in (plain_output / "data").rglob("*.parquet")])
+    stay = events.filter(pl.col("subject_id") == DEATH_SUBJECT)
+    times = dict(stay.select("code", pl.col("time").dt.strftime("%Y-%m-%d %H:%M:%S")).iter_rows())
+    assert times["HOSPITAL_ADMISSION"] == ADMISSION_DATE
+    assert times["ICU_DISCHARGE"] == ICU_DISCHARGE_TIME
+    assert times["HOSPITAL_DISCHARGE//Death"] == times[death_code] == DISCHARGE_TIME
+    assert stay["time"].dt.strftime("%Y-%m-%d %H:%M:%S").max() == DISCHARGE_TIME
 
 
 def test_medication_dates_fall_at_the_end_of_their_day(plain_output):
@@ -260,7 +275,7 @@ def test_death_discharge_is_meds_death(plain_output):
     assert death.height == 1 and discharge.height == 1
     assert death["subject_id"].to_list() == discharge["subject_id"].to_list() == [DEATH_SUBJECT]
     assert death["time"].to_list() == discharge["time"].to_list()
-    assert death["time"].dt.strftime("%Y-%m-%d %H:%M:%S").to_list() == [DISCHARGE_DATE]
+    assert death["time"].dt.strftime("%Y-%m-%d %H:%M:%S").to_list() == [DISCHARGE_TIME]
     assert death.select(pl.col("numeric_value", "text_value").is_null().all()).row(0) == (True, True)
     # Every other subject is discharged elsewhere and has no death.
     others = events.filter(pl.col("subject_id") != DEATH_SUBJECT)

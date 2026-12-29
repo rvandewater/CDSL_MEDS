@@ -4,6 +4,13 @@
 # stay's coded diagnoses, procedures and neoplasms, so their events are placed at the stay's hospital
 # discharge (`patient_01.discharge_date`), as MIMIC-IV and SICdb time coded diagnoses.
 #
+# `discharge_date` is a date without a time of day (cdsl-docs: "hospital discharge date"). The
+# discharge and everything placed at it, the death included, therefore stand at 23:59:59 of that day
+# (`_discharge`). At 00:00 they fell before the last day of the stay: a patient was dead before leaving
+# the ICU, and the coded diagnoses were visible on that day (#32).
+# `admission_d_inpat` is a date too and stays at 00:00, the earliest moment of the admission, so
+# that nothing recorded on the first day falls before it.
+#
 # Code metadata: `_metadata` blocks describe every code that one kind of event emits, literal codes
 # included (constant `_self` blocks; the `cdsl-docs:` comments give the CDSL documentation each
 # description paraphrases). The slot-coded diagnosis and neoplasm codes cannot carry `_metadata`: one
@@ -62,6 +69,10 @@ _defaults:
   subject_id: $patient_id
 
 patient_01:
+  _table:
+    cols:
+      _discharge: ($discharge_date::?"%Y-%m-%d %H:%M:%S") @ 11:59:59 p.m.
+
   hospital_admission:
     code: HOSPITAL_ADMISSION
     time: $admission_d_inpat::?"%Y-%m-%d %H:%M:%S"
@@ -72,7 +83,7 @@ patient_01:
 
   hospital_discharge:
     code: f"HOSPITAL_DISCHARGE//{$destin_discharge ?? 'UNKNOWN'}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
     _metadata:
       _self:
         description: >-
@@ -82,19 +93,21 @@ patient_01:
   death:
     # MEDS_DEATH, the MEDS standard death code (`meds.death_code`), next to the discharge event
     # above, which stays as it is: CDSL records death only as the hospital discharge destination
-    # `Death`, so the death is placed at that discharge. Any other destination gives a null time,
+    # `Death`, so the death is placed at that discharge, the end of its day. Some ICU stays that end
+    # in death are closed on a later day than discharge_date; their ICU_DISCHARGE stays as recorded,
+    # after the death. Any other destination gives a null time,
     # which drops the row. `patient_id` is the admission and `patient_01` has one row per id, so a
     # subject has at most one MEDS_DEATH (README "Death").
     # cdsl-docs: patient_01 hospital discharge destination (destin_discharge) and date
     # (discharge_date), https://physionet.org/content/covid-data-shared-learning/1.0.0/
     code: MEDS_DEATH
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S" if $destin_discharge == 'Death'
+    time: $_discharge if $destin_discharge == 'Death'
     _metadata:
       _self:
         description: >-
           "Death (MEDS standard code): in-hospital death, recorded by CDSL as the hospital discharge
-          destination Death (patient_01.destin_discharge) and placed at the hospital discharge
-          (patient_01.discharge_date). CDSL has no follow-up after discharge, so a subject without
+          destination Death (patient_01.destin_discharge) and placed at the hospital discharge, the end
+          of the day patient_01.discharge_date. CDSL has no follow-up after discharge, so a subject without
           this code has no recorded in-hospital death; deaths after discharge are not recorded"
 
   icu_admission:
@@ -147,7 +160,7 @@ patient_01:
     # discharge like the coded diagnoses below: at admission it would be visible to every prediction
     # made during the stay (#28). Every patient_01 row has a discharge_date in CDSL 1.0.0.
     code: f"INPATIENT_DIAGNOSIS//{$diag_inpat}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
     _metadata:
       _self:
         description: >-
@@ -186,7 +199,7 @@ patient_01:
     # placed at hospital discharge, the earliest time it is known (#28). At admission it revealed the
     # course of the stay to every prediction made during it.
     code: '"MECHANICAL_VENTILATION" if $mechvent == "Yes"'
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
     # cdsl-docs: patient_01 mechvent; placement from this config
     _metadata:
       _self:
@@ -318,74 +331,76 @@ diagnosis_er_02:
       patient_01:
         key: patient_id
         cols: { discharge_date: max }
+    cols:
+      _discharge: ($discharge_date::?"%Y-%m-%d %H:%M:%S") @ 11:59:59 p.m.
 
   diagnosis_icd10_dia_ppal:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_ppal}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_02:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_02}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_03:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_03}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_04:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_04}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_05:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_05}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_06:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_06}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_07:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_07}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_08:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_08}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_09:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_09}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_10:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_10}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_11:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_11}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_12:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_12}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_01:
     code: f"PROCEDURE//ICD//10PCS//{$proc_01}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_02:
     code: f"PROCEDURE//ICD//10PCS//{$proc_02}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_03:
     code: f"PROCEDURE//ICD//10PCS//{$proc_03}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_04:
     code: f"PROCEDURE//ICD//10PCS//{$proc_04}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_05:
     code: f"PROCEDURE//ICD//10PCS//{$proc_05}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
 diagnosis_hosp_03:
   # No time of their own: the stay's coded diagnoses and procedures are final at hospital discharge,
@@ -398,186 +413,188 @@ diagnosis_hosp_03:
       patient_01:
         key: patient_id
         cols: { discharge_date: max }
+    cols:
+      _discharge: ($discharge_date::?"%Y-%m-%d %H:%M:%S") @ 11:59:59 p.m.
 
   diagnosis_icd10_dia_ppal:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_ppal}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_02:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_02}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_03:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_03}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_04:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_04}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_05:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_05}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_06:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_06}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_07:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_07}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_08:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_08}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_09:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_09}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_10:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_10}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_11:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_11}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_12:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_12}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_13:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_13}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_14:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_14}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_15:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_15}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_16:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_16}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_17:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_17}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_18:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_18}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   diagnosis_icd10_dia_19:
     code: f"DIAGNOSIS//ICD//10CM//{$dia_19}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_01:
     code: f"PROCEDURE//ICD//10PCS//{$proc_01}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_02:
     code: f"PROCEDURE//ICD//10PCS//{$proc_02}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_03:
     code: f"PROCEDURE//ICD//10PCS//{$proc_03}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_04:
     code: f"PROCEDURE//ICD//10PCS//{$proc_04}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_05:
     code: f"PROCEDURE//ICD//10PCS//{$proc_05}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_06:
     code: f"PROCEDURE//ICD//10PCS//{$proc_06}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_07:
     code: f"PROCEDURE//ICD//10PCS//{$proc_07}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_08:
     code: f"PROCEDURE//ICD//10PCS//{$proc_08}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_09:
     code: f"PROCEDURE//ICD//10PCS//{$proc_09}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_10:
     code: f"PROCEDURE//ICD//10PCS//{$proc_10}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_11:
     code: f"PROCEDURE//ICD//10PCS//{$proc_11}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_12:
     code: f"PROCEDURE//ICD//10PCS//{$proc_12}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_13:
     code: f"PROCEDURE//ICD//10PCS//{$proc_13}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_14:
     code: f"PROCEDURE//ICD//10PCS//{$proc_14}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_15:
     code: f"PROCEDURE//ICD//10PCS//{$proc_15}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_16:
     code: f"PROCEDURE//ICD//10PCS//{$proc_16}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_17:
     code: f"PROCEDURE//ICD//10PCS//{$proc_17}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_18:
     code: f"PROCEDURE//ICD//10PCS//{$proc_18}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_19:
     code: f"PROCEDURE//ICD//10PCS//{$proc_19}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   procedure_icd10pcs_proc_20:
     code: f"PROCEDURE//ICD//10PCS//{$proc_20}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_01:
     code: f"NEOPLASM//ICDO//3//{$neo_01}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_02:
     code: f"NEOPLASM//ICDO//3//{$neo_02}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_03:
     code: f"NEOPLASM//ICDO//3//{$neo_03}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_04:
     code: f"NEOPLASM//ICDO//3//{$neo_04}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_05:
     code: f"NEOPLASM//ICDO//3//{$neo_05}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
   neoplasm_icdo3_neo_06:
     code: f"NEOPLASM//ICDO//3//{$neo_06}"
-    time: $discharge_date::?"%Y-%m-%d %H:%M:%S"
+    time: $_discharge
 
 medication_05:
   # A course is two codes, `MEDICATION//START//ATC5//...` and `MEDICATION//END//ATC5//...`, the
